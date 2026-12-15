@@ -7,7 +7,7 @@ const digest = value => createHash('sha256').update(value).digest('hex');
 export function createAdminAuth({ username = process.env.ADMIN_USERNAME || 'admin', password = process.env.ADMIN_PASSWORD } = {}) {
   const sessions = new Map();
   const salt = randomBytes(16);
-  const enabled = typeof password === 'string' && password.length >= 16;
+  const enabled = typeof password === 'string' && password.length >= 8 && password.length <= 256 && username.length <= 100;
   const passwordKey = enabled ? scryptSync(password, salt, 64) : null;
   const usernameKey = digest(username);
   const tokenFrom = req => /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.get('authorization') || '')?.[1];

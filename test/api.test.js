@@ -1,14 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../src/app.js';
-import { portfolio } from '../src/portfolio.js';
+import { makeDatabase } from './helpers.js';
 
 test('portfolio and inquiry API validate and persist submissions', async () => {
-  const records = { ...structuredClone(portfolio), inquiries: [] };
-  const db = { command: async () => ({ ok: 1 }), collection: name => ({
-    find: () => ({ toArray: async () => records[name] }),
-    insertOne: async record => { records[name].push(record); return { acknowledged: true }; }
-  }) };
+  const { db, records } = makeDatabase();
   const server = createApp({ db }).listen(0);
   await new Promise(resolve => server.once('listening', resolve));
   const url = `http://127.0.0.1:${server.address().port}`;

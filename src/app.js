@@ -5,7 +5,7 @@ import rateLimit from 'express-rate-limit';
 import { randomUUID } from 'node:crypto';
 import { mountAdmin, publicRecord } from './admin.js';
 
-export function createApp({ db, media, adminCredentials, origin = process.env.FRONTEND_ORIGIN || 'http://localhost:5173' } = {}) {
+export function createApp({ db, media, adminCredentials } = {}) {
   if (!db) throw new Error('A connected MongoDB database is required.');
   const getClasses = () => db.collection('classes').find({}, { projection: { _id: 0 } }).toArray();
   const getArtworks = async () => (await db.collection('artworks').find().toArray()).map(publicRecord);
@@ -13,7 +13,7 @@ export function createApp({ db, media, adminCredentials, origin = process.env.FR
   const app = express();
   app.disable('x-powered-by');
   app.use(helmet());
-  app.use(cors({ origin: origin.split(',').map(s => s.trim()) }));
+  app.use(cors());
   app.use(express.json({ limit: '16kb' }));
   app.get('/api/health', async (_req, res) => {
     try { await db.command({ ping: 1 }); res.json({ status: 'ok' }); }

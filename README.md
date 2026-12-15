@@ -51,7 +51,7 @@ Inquiry JSON: `{ "name": "Student", "email": "student@example.com", "classId": "
 | PUT | `/api/admin/artist-image` | Multipart `image`; replace the artist portrait |
 | DELETE | `/api/admin/artist-image` | Remove the portrait and Cloudinary asset |
 
-All admin endpoints except login require `Authorization: Bearer <token>`. Tokens expire after eight hours and are revoked on sign-out. Login is rate limited. Passwords are compared using scrypt and constant-time comparisons. The frontend saves the token and expiration in local storage, keeping `/admin` signed in across refreshes until expiry or sign-out. Sessions are cleared when the backend restarts.
+All admin endpoints except login require `Authorization: Bearer <token>`. Tokens expire after eight hours and are revoked on sign-out. Login is rate limited. Passwords are compared using scrypt and constant-time comparisons. The frontend saves the token and expiration in local storage, keeping `/admin` signed in across refreshes until expiry or sign-out. Hashed session tokens are stored in `art_db.adminSessions` with an expiration index, so sessions work across Vercel instances and restarts. Changing the admin username/password invalidates previous sessions.
 
 Category names are unique ignoring case. The `All work` filter is reserved. Delete all images in a category before deleting the category. Public responses omit Cloudinary public IDs and MongoDB IDs. Existing illustrative Unsplash assets can be removed from the gallery; only app-uploaded Cloudinary assets are deleted from storage.
 
@@ -59,7 +59,7 @@ Category names are unique ignoring case. The `All work` filter is reserved. Dele
 
 Uploads accept one JPEG, PNG, or WebP image at a time, up to 10 MB and 25 megapixels. The backend checks the file signature, decodes and re-encodes the image with Sharp, corrects orientation, strips metadata, and limits the longest edge to 2400 pixels before uploading WebP to Cloudinary's `saman-srikantha` folder. Cloudinary credentials stay server-side. Uploads are limited to 30 per admin IP per 15 minutes.
 
-MongoDB collections: `classes`, `artworks`, `categories`, `settings`, and `inquiries`. `settings` stores the artist photo and bootstrap markers. Class and artwork starters are inserted only once into an empty collection; deleting artwork in admin does not cause it to return on restart. Existing gallery data is migrated to category records without replacing content. Manage classes directly in MongoDB or edit the starter source for a fresh database.
+MongoDB collections: `classes`, `artworks`, `categories`, `settings`, `inquiries`, and `adminSessions`. `settings` stores the artist photo and bootstrap markers. Class and artwork starters are inserted only once into an empty collection; deleting artwork in admin does not cause it to return on restart. Existing gallery data is migrated to category records without replacing content. Manage classes directly in MongoDB or edit the starter source for a fresh database.
 
 Replacing a portrait publishes the new image before cleaning up the old one. If old-image cleanup fails, the UI reports a warning so it can be removed in Cloudinary. Artwork deletion removes the Cloudinary asset before deleting its MongoDB record; a storage failure preserves the record for retry. Cloudinary CDN caches can take time to invalidate. MongoDB and Cloudinary are separate services, so failures use compensating cleanup rather than a cross-service transaction.
 
@@ -69,8 +69,26 @@ Replacing a portrait publishes the new image before cleaning up the old one. If 
 
 `npm run verify:storage` is an optional **live** integration check using `.env`. It creates a temporary category and image in MongoDB/Cloudinary, reads them through the public API, then deletes both. It does not alter the artist photo or submit an inquiry.
 
-Deploy as one API instance: sessions, rate limits, and the media-write queue are held in memory. For multiple replicas, use shared sessions/rate limits and database transactions or distributed locking for category/image changes. Serve over HTTPS and configure Atlas network/user access. CORS allows all origins (`Access-Control-Allow-Origin: *`); admin routes still require bearer authentication. Set Express proxy trust explicitly for your provider if needed. The server connects to MongoDB and creates indexes before listening. Manage credentials, backups and Cloudinary account limits through the respective providers.
+Admin sessions are shared through MongoDB. Rate limits and the media-write queue remain per instance; for strict global limits or concurrent media administration across replicas, use a shared rate-limit store and database transactions or distributed locking. Serve over HTTPS and configure Atlas network/user access. CORS allows all origins (`Access-Control-Allow-Origin: *`); admin routes still require bearer authentication. Set Express proxy trust explicitly for your provider if needed. The local server connects to MongoDB before listening. The Vercel entry initializes on the first request and reuses its application and MongoDB pool for warm requests. Manage credentials, backups and Cloudinary account limits through the respective providers.
 
 This folder is the root of its own repository and does not depend on frontend files.
 
 
+
+## Vercel deployment
+
+Deploy this folder as the Vercel project root (use `.` if this repository contains only the backend; use `backend` if deploying the full workspace). `vercel.json` selects the Express framework and `app.js` default-exports the Express application. `src/server.js` remains the local `npm start` / `npm run dev` entry point. No frontend build or `dist` output directory belongs in the backend project settings.
+
+In **Vercel → backend project → Settings → Environment Variables**, configure:
+
+- `MONGODB_URI` (required even for public gallery requests).
+- `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_SECRET` (for image uploads/deletion).
+- `ADMIN_USERNAME`, `ADMIN_PASSWORD` (for admin login).
+
+Apply them to Production (and Preview if using preview deployments) and **redeploy**. The local `.env` is ignored by Git and is not sent to Vercel. Use Node.js 22.x or a compatible supported version. Atlas Network Access must allow connections from the Vercel deployment; local connectivity alone does not prove this.
+
+After deployment, check `/api/health` and `/api/portfolio`. Missing `MONGODB_URI` returns a JSON 503 with `MONGODB_URI_MISSING`; other startup failures return `API_INITIALIZATION_FAILED` and log the error type/code without credentials. Failed initialization can retry on the next request. An HTML/text `FUNCTION_INVOCATION_FAILED` response means Vercel failed before the application handled the request: check that deployment's Runtime Logs and project entry/root settings.
+
+Vercel's default function request payload cap is 4.5 MB, including multipart overhead, so use images below about 4 MB on that configuration. The application's 10 MB upload allowance does not override the hosting limit. For the optional larger-body beta, consult Vercel's current plan/runtime requirements before enabling it: https://vercel.com/docs/errors/function_payload_too_large
+
+Express deployment reference: https://vercel.com/docs/frameworks/backend/express

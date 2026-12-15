@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 export async function connectDatabase(uri = process.env.MONGODB_URI) {
   if (!uri) throw new Error('MONGODB_URI is required in backend/.env.');
-  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000 });
+  const client = new MongoClient(uri, { serverSelectionTimeoutMS: 10000, maxPoolSize: 10, minPoolSize: 0, maxIdleTimeMS: 60000 });
   try {
     await client.connect();
     const db = client.db('art_db');
@@ -32,6 +32,8 @@ export async function connectDatabase(uri = process.env.MONGODB_URI) {
     await db.collection('artworks').createIndex({ categoryId: 1 });
     await db.collection('inquiries').createIndex({ id: 1 }, { unique: true });
     await db.collection('inquiries').createIndex({ createdAt: -1 });
+    await db.collection('adminSessions').createIndex({ id: 1 }, { unique: true });
+    await db.collection('adminSessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
     return { client, db };
   } catch (error) { await client.close(); throw error; }
 }

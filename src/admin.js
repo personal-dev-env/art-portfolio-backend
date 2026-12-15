@@ -8,7 +8,7 @@ const publicRecord = record => { if (!record) return null; const { _id, publicId
 export { publicRecord };
 
 export function mountAdmin(app, { db, media, adminCredentials }) {
-  const auth = createAdminAuth(adminCredentials);
+  const auth = createAdminAuth({ ...adminCredentials, db });
   auth.mount(app);
   app.use('/api/admin', auth.requireAdmin, (_req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 5, fieldSize: 1000 }, fileFilter: (_req, file, callback) => {

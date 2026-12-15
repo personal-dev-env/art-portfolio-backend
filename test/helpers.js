@@ -5,7 +5,7 @@ export function makeDatabase() {
     { id: 'painting', name: 'Painting', nameKey: 'painting' },
     { id: 'drawing', name: 'Drawing', nameKey: 'drawing' },
     { id: 'students', name: 'Student work', nameKey: 'student work' }
-  ], settings: [] };
+  ], settings: [], adminSessions: [] };
   const matches = (record, filter) => Object.entries(filter).every(([key, value]) => key === '$or' ? value.some(item => matches(record, item)) : record[key] === value);
   const db = { command: async () => ({ ok: 1 }), collection: name => ({
     find: (filter = {}) => ({ toArray: async () => records[name].filter(record => matches(record, filter)) }),
